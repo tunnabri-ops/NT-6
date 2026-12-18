@@ -1,0 +1,10 @@
+{
+  "name": "nt-6",
+  "version": "1.0.0",
+  "description": "Local-first meeting notes: paste a transcript, get decisions, action items, open questions and speaker balance. No bot, no account, no network. Zero dependencies.",
+  "license": "MIT",
+  "bin": { "nt6": "src/cli.js" },
+  "scripts": { "start": "node src/cli.js serve", "test": "node --test" },
+  "engines": { "node": ">=18" },
+  "keywords": ["meeting-notes", "transcript", "local-first", "privacy", "action-items", "mcp", "ai-agents", "zero-dependency"]
+}
