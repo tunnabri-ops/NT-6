@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NT-6 — local-first meeting notes</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; line-height: 1.5; }
+  header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 1.25rem; margin: 0; }
+  header p { margin: 0; opacity: .75; }
+  main { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1.2fr); gap: 1rem; padding: 1rem 1.25rem; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
+  input, select, textarea { width: 100%; padding: .55rem; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; }
+  textarea { min-height: 16rem; resize: vertical; }
+  button { padding: .55rem 1rem; border: 0; border-radius: .5rem; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  button.secondary { background: transparent; color: inherit; border: 1px solid var(--line); }
+  .row { display: flex; gap: .5rem; margin-top: .75rem; flex-wrap: wrap; }
+  section.card { border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; margin-bottom: 1rem; }
+  section.card h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  ul { margin: 0; padding-left: 1.2rem; }
+  .muted { opacity: .7; }
+  .bar { height: .5rem; background: var(--accent); border-radius: .25rem; }
+  .speaker { display: grid; grid-template-columns: 8rem 1fr 3.5rem; gap: .5rem; align-items: center; margin: .3rem 0; }
+  #status { min-height: 1.5rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NT-6</h1>
+  <p>Local-first meeting notes — paste a transcript, get decisions and action items. Nothing leaves this machine.</p>
+</header>
+<main>
+  <div>
+    <label for="title">Meeting title</label>
+    <input id="title" value="Weekly sync">
+    <label for="template">Template (optional)</label>
+    <select id="template"><option value="">None</option></select>
+    <label for="transcript">Transcript — “Name: words”, WebVTT, SRT or JSON</label>
+    <textarea id="transcript" placeholder="[00:02] Maya: Morning everyone…"></textarea>
+    <div class="row">
+      <button id="analyse">Analyse</button>
+      <button id="save" class="secondary">Analyse &amp; save</button>
+      <button id="demo" class="secondary">Load demo</button>
+      <button id="copy" class="secondary">Copy Markdown</button>
+    </div>
+    <p id="status" class="muted" role="status"></p>
+    <section class="card">
+      <h2>Saved meetings</h2>
+      <div class="row">
+        <input id="search" placeholder="Search saved meetings…" aria-label="Search saved meetings">
+        <button id="searchBtn" class="secondary">Search</button>
+      </div>
+      <ul id="saved"></ul>
+    </section>
+  </div>
+  <div id="report" aria-live="polite">
+    <section class="card"><h2>Report</h2><p class="muted">Analyse a transcript to see decisions, action items, open questions, risks and speaker balance here.</p></section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let lastMarkdown = '';
+
+const DEMO = [
+  '[00:02] Maya: Morning everyone. The checkout redesign is the main topic today.',
+  '[00:20] Tom: The new checkout flow cut drop-off in the test group, and payments stayed stable.',
+  '[00:41] Priya: Are we confident the payment retry logic handles duplicate charges?',
+  '[01:05] Tom: We tested retries twice. The risk is the old webhook timing out under load.',
+  '[01:30] Maya: We decided to ship the new checkout to everyone next week.',
+  '[01:48] Maya: Tom, can you prepare the rollout checklist by Friday?',
+  '[02:10] Priya: I\'ll review the webhook timeout handling by tomorrow.',
+  '[02:32] Tom: Action: update the support macros for the new checkout screens.',
+  '[02:55] Maya: Agreed to keep the old checkout behind a flag for two weeks.',
+  '[03:15] Priya: What about the mobile app checkout parity?',
+  '[03:40] Maya: That is blocked on the app release train, so we revisit it after launch.'
+].join('\n');
+
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function card(title, items, render) {
+  const body = items.length
+    ? '<ul>' + items.map((item) => '<li>' + render(item) + '</li>').join('') + '</ul>'
+    : '<p class="muted">None recorded.</p>';
+  return '<section class="card"><h2>' + esc(title) + ' (' + items.length + ')</h2>' + body + '</section>';
+}
+
+function renderReport(report) {
+  const speakers = report.speakers.map((s) =>
+    '<div class="speaker"><span>' + esc(s.speaker) + '</span>' +
+    '<span class="bar" style="width:' + Math.max(2, s.share) + '%"></span>' +
+    '<span>' + s.share + '%</span></div>').join('');
+  $('report').innerHTML =
+    '<section class="card"><h2>' + esc(report.title) + '</h2><p class="muted">' +
+      esc(report.date) + ' · ' + report.turnCount + ' turns · ' + report.wordCount + ' words' +
+      (report.duration ? ' · span ' + esc(report.duration) : '') + '</p>' +
+      (report.warnings.length ? '<ul>' + report.warnings.map((w) => '<li>⚠ ' + esc(w) + '</li>').join('') + '</ul>' : '') +
+    '</section>' +
+    card('Summary', report.summary, (s) => esc(s.text) + ' <span class="muted">— ' + esc(s.speaker) + '</span>') +
+    card('Decisions', report.decisions, (d) => esc(d.text)) +
+    card('Action items', report.actions, (a) => '☐ ' + esc(a.text) +
+      (a.owner ? ' <strong>(' + esc(a.owner) + (a.due ? ', by ' + esc(a.due) : '') + ')</strong>' : '')) +
+    card('Open questions', report.questions, (q) => esc(q.text)) +
+    card('Risks and blockers', report.risks, (r) => esc(r.text)) +
+    '<section class="card"><h2>Speaker balance</h2>' + speakers + '</section>' +
+    (report.topics.length
+      ? '<section class="card"><h2>Topics</h2><p>' + report.topics.map((t) => esc(t.term) + ' (' + t.count + ')').join(', ') + '</p></section>'
+      : '');
+}
+
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function payload() {
+  return { title: $('title').value, transcript: $('transcript').value, template: $('template').value || undefined };
+}
+
+async function refreshSaved() {
+  const data = await (await fetch('/api/meetings')).json();
+  $('saved').innerHTML = data.meetings.length
+    ? data.meetings.map((m) => '<li><button class="secondary" data-id="' + esc(m.id) + '">' + esc(m.date) + ' — ' + esc(m.title) + '</button></li>').join('')
+    : '<li class="muted">No saved meetings yet.</li>';
+  for (const button of $('saved').querySelectorAll('button')) {
+    button.onclick = async () => {
+      const data2 = await (await fetch('/api/meetings/' + button.dataset.id + '/report')).json();
+      renderReport(data2.report);
+      $('status').textContent = 'Loaded saved meeting.';
+    };
+  }
+}
+
+$('analyse').onclick = async () => {
+  try {
+    const data = await post('/api/analyse', payload());
+    lastMarkdown = data.markdown;
+    renderReport(data.report);
+    $('status').textContent = 'Analysed locally.';
+  } catch (error) { $('status').textContent = error.message; }
+};
+
+$('save').onclick = async () => {
+  try {
+    const data = await post('/api/meetings', payload());
+    renderReport(data.report);
+    $('status').textContent = 'Saved as ' + data.meeting.id + '.';
+    refreshSaved();
+  } catch (error) { $('status').textContent = error.message; }
+};
+
+$('demo').onclick = () => {
+  $('title').value = 'Checkout launch sync (demo)';
+  $('transcript').value = DEMO;
+  $('analyse').click();
+};
+
+$('copy').onclick = async () => {
+  if (!lastMarkdown) { $('status').textContent = 'Analyse first, then copy.'; return; }
+  await navigator.clipboard.writeText(lastMarkdown);
+  $('status').textContent = 'Markdown copied.';
+};
+
+$('searchBtn').onclick = async () => {
+  const data = await (await fetch('/api/search?q=' + encodeURIComponent($('search').value))).json();
+  $('saved').innerHTML = data.results.length
+    ? data.results.map((r) => '<li>' + esc(r.date) + ' — ' + esc(r.title) + '<br><span class="muted">' + esc(r.snippet) + '</span></li>').join('')
+    : '<li class="muted">No matches.</li>';
+};
+
+fetch('/api/templates').then((r) => r.json()).then((data) => {
+  for (const [key, template] of Object.entries(data.templates)) {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = template.name;
+    $('template').appendChild(option);
+  }
+});
+refreshSaved();
+</script>
+</body>
+</html>
