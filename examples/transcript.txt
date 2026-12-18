@@ -1,0 +1,11 @@
+[00:02] Maya: Morning everyone. The checkout redesign is the main topic today.
+[00:20] Tom: The new checkout flow cut drop-off in the test group, and payments stayed stable.
+[00:41] Priya: Are we confident the payment retry logic handles duplicate charges?
+[01:05] Tom: We tested retries twice. The risk is the old webhook timing out under load.
+[01:30] Maya: We decided to ship the new checkout to everyone next week.
+[01:48] Maya: Tom, can you prepare the rollout checklist by Friday?
+[02:10] Priya: I'll review the webhook timeout handling by tomorrow.
+[02:32] Tom: Action: update the support macros for the new checkout screens.
+[02:55] Maya: Agreed to keep the old checkout behind a flag for two weeks.
+[03:15] Priya: What about the mobile app checkout parity?
+[03:40] Maya: That is blocked on the app release train, so we revisit it after launch.
